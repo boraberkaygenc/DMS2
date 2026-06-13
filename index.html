@@ -1,0 +1,1262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>DMS</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'Inter','Segoe UI',sans-serif;}
+button{cursor:pointer;font-family:inherit;}
+input,select,textarea{font-family:inherit;}
+::-webkit-scrollbar{width:5px;}
+::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:3px;}
+.nav-btn{display:flex;align-items:center;gap:10px;padding:10px 20px;border:none;cursor:pointer;font-size:13px;width:100%;text-align:left;border-left:3px solid transparent;}
+.nav-btn:hover{background:rgba(255,255,255,0.08);}
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;}
+.modal-box{background:#fff;border-radius:8px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,0.2);}
+.modal-header{padding:20px 24px;border-bottom:1px solid #e5e7eb;display:flex;justify-content:space-between;align-items:center;}
+.modal-body{padding:24px;}
+.field{margin-bottom:16px;}
+.field label{display:block;font-size:11px;font-weight:600;color:#6b7280;margin-bottom:4px;text-transform:uppercase;letter-spacing:0.05em;}
+.field .err{color:#dc2626;font-size:11px;margin-top:3px;}
+input[type=text],input[type=date],input[type=number],select,textarea{width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:5px;font-size:13px;font-family:inherit;}
+select{background:#fff;}
+textarea{resize:vertical;}
+.btn-p{border:none;border-radius:5px;padding:7px 14px;font-size:13px;font-weight:600;cursor:pointer;color:#fff;}
+.btn-s{border:1px solid #d1d5db;border-radius:5px;padding:7px 14px;font-size:13px;cursor:pointer;background:#fff;color:#374151;}
+.btn-d{border:none;border-radius:5px;padding:7px 14px;font-size:13px;cursor:pointer;background:#dc2626;color:#fff;}
+.badge{padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;}
+table{width:100%;border-collapse:collapse;}
+th,td{text-align:left;padding:10px 14px;}
+.toast{padding:10px 16px;border-radius:6px;font-size:13px;color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.15);max-width:340px;}
+.stat-card{border-radius:8px;padding:20px;}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+.three-col{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;}
+.tag{display:inline-flex;align-items:center;gap:4px;background:#f3f4f6;border-radius:16px;padding:4px 10px;font-size:12px;margin:3px;}
+/* Preview modal */
+.preview-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:2000;display:flex;align-items:center;justify-content:center;padding:20px;}
+.preview-box{background:#fff;border-radius:8px;width:100%;max-width:900px;height:90vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,0.3);}
+.preview-header{padding:16px 20px;border-bottom:1px solid #e5e7eb;display:flex;justify-content:space-between;align-items:center;flex-shrink:0;}
+.preview-content{flex:1;overflow:auto;padding:0;}
+.docx-preview{padding:40px;max-width:800px;margin:0 auto;font-size:14px;line-height:1.7;color:#1a1a1a;}
+.docx-preview h1{font-size:22px;margin-bottom:16px;font-weight:700;}
+.docx-preview h2{font-size:18px;margin-bottom:12px;font-weight:600;}
+.docx-preview h3{font-size:15px;margin-bottom:10px;font-weight:600;}
+.docx-preview p{margin-bottom:10px;}
+.docx-preview table{border-collapse:collapse;width:100%;margin-bottom:16px;}
+.docx-preview td,.docx-preview th{border:1px solid #d1d5db;padding:6px 10px;font-size:13px;}
+.docx-preview ul,.docx-preview ol{margin:0 0 10px 24px;}
+#pdf-canvas-container{padding:20px;display:flex;flex-direction:column;align-items:center;gap:16px;background:#525659;}
+#pdf-canvas-container canvas{box-shadow:0 4px 16px rgba(0,0,0,0.4);max-width:100%;}
+.version-row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #e5e7eb;font-size:12px;}
+</style>
+
+  <link rel="manifest" href="manifest.json"/>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg"/>
+  <meta name="theme-color" content="#1a1a2e"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <meta name="apple-mobile-web-app-title" content="DMS"/>
+  <link rel="apple-touch-icon" href="icon-180.svg"/>
+</head>
+<body>
+<div id="root" style="display:flex;min-height:100vh;"></div>
+
+<script>
+'use strict';
+// PDF.js worker
+if(window.pdfjsLib){pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';}
+
+// ═══════════════════════════════════
+// STORAGE
+// ═══════════════════════════════════
+const K={cl:'dms-cl',ma:'dms-ma',do:'dms-do',ac:'dms-ac',se:'dms-se',dc:'dms-dc',co:'dms-co',fs:'dms-fs'};
+const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){console.error('Storage full',e);}};
+const ld=(k,fb)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):fb;}catch{return fb;}};
+
+// File store: docId+version -> {name, type, dataUrl}
+// Stored separately to avoid JSON bloat on main state
+const FileStore={
+  key:(docId,ver)=>`dms-file-${docId}-v${ver}`,
+  save(docId,ver,name,type,dataUrl){try{localStorage.setItem(FileStore.key(docId,ver),JSON.stringify({name,type,dataUrl}));}catch(e){console.warn('File storage failed (quota?)',e);}},
+  get(docId,ver){try{const v=localStorage.getItem(FileStore.key(docId,ver));return v?JSON.parse(v):null;}catch{return null;}},
+  del(docId,ver){try{localStorage.removeItem(FileStore.key(docId,ver));}catch{}},
+  delAll(docId,maxVer){for(let v=1;v<=maxVer;v++)FileStore.del(docId,v);}
+};
+
+const DD={
+  prefix:'GLEDPartners',separator:' - ',clientCodeStart:24,matterCodeStart:1,sequenceStart:847,
+  duplicateDetection:'warn',
+  autocorrectRules:[{id:1,from:'nda',to:'NDA'},{id:2,from:'spk',to:'SPK'},{id:3,from:'kvkk',to:'KVKK'},{id:4,from:'msa',to:'MSA'},{id:5,from:'llc',to:'LLC'},{id:6,from:'bv',to:'BV'}],
+  mandatoryFields:['documentName','documentType','status','confidentiality','language'],
+  documentTypes:['Agreement','Amendment','Correspondence','Court Filing','Opinion','Power of Attorney','Resolution','Report','Other'],
+  practiceAreas:['Capital Markets','M&A','Regulatory Compliance','Energy & Administrative','Litigation','Corporate'],
+  confidentialityLevels:['Internal','Client','Privileged','Court Filed'],
+  documentStatuses:['Draft','Under Review','Executed','Superseded','Archived'],
+  matterStatuses:['Active','On Hold','Closed'],
+  languages:['EN','TR','DE','Bilingual'],
+  roles:{'Managing Partner':{upload:true,edit:true,delete:true,viewAll:true},'Associate':{upload:true,edit:true,delete:false,viewAll:true},'Paralegal':{upload:true,edit:false,delete:false,viewAll:true},'Read Only':{upload:false,edit:false,delete:false,viewAll:true}},
+  branding:{zipWatermark:'GLEDPartners DMS'}
+};
+const DS={theme:'light',accentColor:'#1a1a2e',density:'comfortable'};
+
+let S={
+  clients:ld(K.cl,[]),matters:ld(K.ma,[]),documents:ld(K.do,[]),
+  activity:ld(K.ac,[]),settings:ld(K.se,DS),devConfig:ld(K.dc,DD),counters:ld(K.co,{}),
+  page:'dashboard',selClient:null,selMatter:null,selDoc:null,
+  modal:null,mdata:{},toasts:[],confirm:null,devTab:'naming',
+  sdocs:'',fst:'',fcf:'',fla:'',fpa:'',smat:'',fms:'',
+  preview:null // {docId, ver}
+};
+
+function persist(){sv(K.cl,S.clients);sv(K.ma,S.matters);sv(K.do,S.documents);sv(K.ac,S.activity);sv(K.se,S.settings);sv(K.dc,S.devConfig);sv(K.co,S.counters);}
+function ss(u){Object.assign(S,u);persist();re();}
+
+// ═══════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════
+const ac=()=>S.settings.accentColor||'#1a1a2e';
+const dk=()=>S.settings.theme==='dark';
+const bg=()=>dk()?'#0f172a':'#f8fafc';
+const sf=()=>dk()?'#1e293b':'#ffffff';
+const br=()=>dk()?'#334155':'#e5e7eb';
+const tc=()=>dk()?'#f1f5f9':'#111827';
+const mu=()=>dk()?'#94a3b8':'#6b7280';
+const dn=()=>S.settings.density==='compact'?12:S.settings.density==='spacious'?24:16;
+
+const gc=id=>S.clients.find(c=>c.id===id);
+const gm=id=>S.matters.find(m=>m.id===id);
+const gd=id=>S.documents.find(d=>d.id===id);
+const cm=cid=>S.matters.filter(m=>m.clientId===cid);
+const md=mid=>S.documents.filter(d=>d.matterId===mid);
+
+function fmtD(d){if(!d)d=new Date();const x=typeof d==='string'?new Date(d):d;return String(x.getDate()).padStart(2,'0')+'.'+String(x.getMonth()+1).padStart(2,'0')+'.'+x.getFullYear();}
+function todayISO(){const n=new Date();return n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0');}
+function nowTs(){const n=new Date();return String(n.getDate()).padStart(2,'0')+'.'+String(n.getMonth()+1).padStart(2,'0')+'.'+n.getFullYear()+' '+String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0');}
+
+function autocorrect(name,rules){
+  // Capitalize first letter of each word, Unicode-aware (supports Turkish ş,ğ,ı,İ,ö,ü,ç and other accented chars)
+  let r=name.replace(/(^|\s)(\S)/gu,(m,sp,ch)=>sp+ch.toUpperCase());
+  (rules||[]).forEach(rule=>{
+    try{
+      // Unicode-aware boundaries via lookaround (\b breaks on non-ASCII letters)
+      r=r.replace(new RegExp('(?<![\\p{L}\\p{N}])'+rule.from+'(?![\\p{L}\\p{N}])','giu'),rule.to);
+    }catch{
+      try{r=r.replace(new RegExp('\\b'+rule.from+'\\b','gi'),rule.to);}catch{}
+    }
+  });
+  return r;
+}
+function uid(cc,mc,seq){return ''+cc+mc+seq;}
+function genName(prefix,sep,client,doc,ver,date,unum){const d=date?new Date(date):new Date();return prefix+sep+client.replace(/\s+/g,'')+sep+doc+' [v'+ver+'] ('+fmtD(d)+') ['+unum+']';}
+
+function nextCC(){const used=S.clients.map(c=>c.code);let code=S.counters.ncc||(S.devConfig.clientCodeStart||24);while(used.includes(code))code++;S.counters.ncc=code+1;return code;}
+function nextMC(cid){const used=cm(cid).map(m=>m.code);let code=S.devConfig.matterCodeStart||1;while(used.includes(code))code++;return code;}
+function nextSeq(){const start=S.devConfig.sequenceStart||847;const cur=S.counters.nseq||start;S.counters.nseq=cur+1;return cur;}
+function logA(msg){S.activity=[{id:Date.now(),ts:nowTs(),message:msg},...S.activity].slice(0,300);}
+function toast(msg,type='success'){const id=Date.now();S.toasts=[...S.toasts,{id,message:msg,type}];re();setTimeout(()=>{S.toasts=S.toasts.filter(t=>t.id!==id);re();},3500);}
+
+// ─── Text extraction for full-text search ───
+async function extractText(file){
+  const ext=file.name.split('.').pop().toLowerCase();
+  try{
+    if(ext==='txt'||ext==='md'||ext==='csv'){return await file.text();}
+    if(ext==='pdf'&&window.pdfjsLib){
+      const buf=await file.arrayBuffer();
+      const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+      let text='';
+      for(let i=1;i<=Math.min(pdf.numPages,50);i++){const pg=await pdf.getPage(i);const tc2=await pg.getTextContent();text+=tc2.items.map(s=>s.str).join(' ')+'\n';}
+      return text;
+    }
+    if((ext==='docx'||ext==='doc')&&window.mammoth){
+      const buf=await file.arrayBuffer();
+      const result=await mammoth.extractRawText({arrayBuffer:buf});
+      return result.value||'';
+    }
+  }catch(e){console.warn('Text extraction failed',e);}
+  return '';
+}
+
+// ─── File to dataURL ───
+function fileToDataUrl(file){return new Promise((res,rej)=>{const r=new FileReader();r.onload=e=>res(e.target.result);r.onerror=rej;r.readAsDataURL(file);});}
+
+// ═══════════════════════════════════
+// ACTIONS
+// ═══════════════════════════════════
+function createClient(name,notes){
+  const code=nextCC();
+  S.clients=[...S.clients,{id:Date.now(),code,name:name.trim(),notes:notes||'',createdAt:new Date().toISOString()}];
+  logA('Client created — '+name+' [C'+code+']');toast('Client created');persist();re();
+}
+function createMatter(cid,data){
+  const code=nextMC(cid);const c=gc(cid);
+  S.matters=[...S.matters,{id:Date.now(),clientId:cid,code,name:data.name,practiceArea:data.pa||'',status:data.status||'Active',description:data.desc||'',counterpartyCounsel:data.cc||'',matterRef:data.ref||'',createdAt:new Date().toISOString()}];
+  logA('Matter created — '+data.name+' ['+c.name+']');toast('Matter created');persist();re();
+}
+
+async function uploadDoc(mid,data,file){
+  const matter=gm(mid);const client=gc(matter.clientId);
+  const dup=S.documents.filter(d=>d.matterId===mid&&d.baseName===data.name);
+  if(dup.length&&S.devConfig.duplicateDetection==='block'){toast('Duplicate blocked','error');return false;}
+  if(dup.length&&S.devConfig.duplicateDetection==='warn'){toast('Warning: duplicate name in this matter','warn');}
+  const seq=nextSeq();const un=uid(client.code,matter.code,seq);
+  const corr=autocorrect(data.name,S.devConfig.autocorrectRules);
+  const gn=genName(S.devConfig.prefix||'GLEDPartners',S.devConfig.separator||' - ',client.name,corr,1,data.date,un);
+  
+  // Extract text for search
+  let fullText='';
+  let dataUrl=null;
+  if(file){
+    fullText=await extractText(file);
+    try{dataUrl=await fileToDataUrl(file);}catch(e){}
+  }
+
+  const docId=Date.now();
+  const doc={id:docId,matterId:mid,clientId:client.id,baseName:data.name,correctedName:corr,generatedName:gn,uniqueNum:un,sequence:seq,version:1,
+    versions:[{v:1,generatedName:gn,date:(data.date||new Date()).toISOString(),uniqueNum:un,fileName:file?file.name:'',fileType:file?file.type:'',hasFile:!!file}],
+    documentType:data.type,counterparty:data.cp||'',language:data.lang,confidentiality:data.conf,status:data.status,
+    receivedSent:data.rs||'',expiryDate:data.exp||'',notes:data.notes||'',
+    fullText:fullText.substring(0,50000),// cap to 50k chars
+    relatedDocs:[],hasFile:!!file,fileName:file?file.name:'',fileType:file?file.type:'',
+    createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+
+  // Save file separately
+  if(file&&dataUrl){FileStore.save(docId,1,file.name,file.type,dataUrl);}
+
+  S.documents=[...S.documents,doc];
+  logA('Document uploaded — '+gn);toast('Document saved');persist();re();return true;
+}
+
+async function uploadVer(docId,data,file){
+  let fullText='';let dataUrl=null;
+  if(file){fullText=await extractText(file);try{dataUrl=await fileToDataUrl(file);}catch(e){}}
+  
+  S.documents=S.documents.map(d=>{
+    if(d.id!==docId)return d;
+    const matter=gm(d.matterId);const client=gc(d.clientId);
+    const nv=d.version+1;const seq=nextSeq();const un=uid(client.code,matter.code,seq);
+    const gn=genName(S.devConfig.prefix||'GLEDPartners',S.devConfig.separator||' - ',client.name,d.correctedName,nv,data.date,un);
+    if(file&&dataUrl)FileStore.save(docId,nv,file.name,file.type,dataUrl);
+    logA('New version — '+gn);toast('Version '+nv+' saved');
+    return{...d,version:nv,generatedName:gn,uniqueNum:un,
+      versions:[...d.versions,{v:nv,generatedName:gn,date:(data.date||new Date()).toISOString(),uniqueNum:un,fileName:file?file.name:'',fileType:file?file.type:'',hasFile:!!file,notes:data.notes||''}],
+      status:data.status||d.status,notes:data.notes||d.notes,
+      fullText:fullText?fullText.substring(0,50000):d.fullText,
+      hasFile:file?true:d.hasFile,fileName:file?file.name:d.fileName,fileType:file?file.type:d.fileType,
+      updatedAt:new Date().toISOString()};
+  });
+  persist();re();
+}
+
+function dlVersion(docId,ver){
+  const doc=gd(docId);if(!doc)return;
+  const vEntry=doc.versions.find(v=>v.v===ver);
+  if(!vEntry){toast('Version not found','error');return;}
+  const fileData=FileStore.get(docId,ver);
+  const vname=vEntry.generatedName||(doc.generatedName.replace(/\[v\d+\]/,'[v'+ver+']'));
+  if(fileData&&fileData.dataUrl){
+    const ext=fileData.name.split('.').pop();
+    const a=document.createElement('a');a.href=fileData.dataUrl;a.download=vname+'.'+ext;a.click();
+  } else {
+    // fallback: download metadata as txt
+    const blob=new Blob(['Document: '+vname+'\nStatus: '+doc.status+'\nNotes: '+(vEntry.notes||doc.notes||'-')],{type:'text/plain'});
+    const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=vname+'.txt';a.click();URL.revokeObjectURL(url);
+  }
+}
+
+function delDoc(id){const d=gd(id);if(d)FileStore.delAll(id,d.version);S.documents=S.documents.filter(x=>x.id!==id);logA('Deleted — '+(d?.generatedName||''));toast('Deleted');persist();re();}
+function delClient(id){const c=gc(id);const mids=cm(id).map(m=>m.id);S.clients=S.clients.filter(x=>x.id!==id);S.matters=S.matters.filter(m=>m.clientId!==id);S.documents.filter(d=>mids.includes(d.matterId)).forEach(d=>FileStore.delAll(d.id,d.version));S.documents=S.documents.filter(d=>!mids.includes(d.matterId));logA('Client deleted — '+(c?.name||''));toast('Client deleted');persist();re();}
+function delMatter(id){const m=gm(id);S.documents.filter(d=>d.matterId===id).forEach(d=>FileStore.delAll(d.id,d.version));S.matters=S.matters.filter(x=>x.id!==id);S.documents=S.documents.filter(d=>d.matterId!==id);logA('Matter deleted — '+(m?.name||''));toast('Matter deleted');persist();re();}
+
+async function syncAll(){
+  toast('Preparing ZIP...');
+  if(!window.JSZip){toast('JSZip not loaded','error');return;}
+  const zip=new JSZip();
+  S.clients.forEach(client=>{
+    cm(client.id).forEach(matter=>{
+      md(matter.id).forEach(doc=>{
+        const folder=zip.folder(client.name).folder(matter.name);
+        // try to add each version file
+        doc.versions.forEach(vEntry=>{
+          const fd=FileStore.get(doc.id,vEntry.v);
+          const vname=vEntry.generatedName||(doc.correctedName+' v'+vEntry.v);
+          if(fd&&fd.dataUrl){
+            const ext=fd.name.split('.').pop();
+            const b64=fd.dataUrl.split(',')[1];
+            folder.file(vname+'.'+ext,b64,{base64:true});
+          } else {
+            folder.file(vname+'.txt','Document: '+vname+'\nType: '+doc.documentType+'\nStatus: '+doc.status);
+          }
+        });
+      });
+    });
+  });
+  const blob=await zip.generateAsync({type:'blob'});
+  const url=URL.createObjectURL(blob);const a=document.createElement('a');
+  a.href=url;a.download='GLEDPartners-DMS-'+fmtD(new Date()).replace(/\./g,'')+'.zip';a.click();
+  URL.revokeObjectURL(url);logA('Sync All exported');toast('ZIP downloaded');persist();
+}
+
+// ═══════════════════════════════════
+// PREVIEW
+// ═══════════════════════════════════
+let pdfTask=null;
+
+async function openPreview(docId,ver){
+  S.preview={docId,ver};re();
+  // render after DOM ready
+  setTimeout(()=>renderPreviewContent(docId,ver),100);
+}
+
+async function renderPreviewContent(docId,ver){
+  const doc=gd(docId);if(!doc)return;
+  const container=document.getElementById('prev-content');
+  if(!container)return;
+  const fd=FileStore.get(docId,ver);
+  if(!fd||!fd.dataUrl){
+    container.innerHTML=`<div style="padding:60px;text-align:center;color:#6b7280;">
+      <div style="font-size:48px;margin-bottom:16px;">📄</div>
+      <div style="font-size:15px;font-weight:600;margin-bottom:8px;">No file attached</div>
+      <div style="font-size:13px;">This version was saved without a file upload.</div>
+    </div>`;return;
+  }
+  const type=fd.type||'';const name=fd.name||'';const ext=name.split('.').pop().toLowerCase();
+
+  // PDF
+  if(type==='application/pdf'||ext==='pdf'){
+    container.innerHTML=`<div id="pdf-canvas-container"><div style="color:#fff;padding:20px;">Loading PDF...</div></div>`;
+    try{
+      const b64=fd.dataUrl.split(',')[1];
+      const binary=atob(b64);const bytes=new Uint8Array(binary.length);
+      for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+      const pdf=await pdfjsLib.getDocument({data:bytes}).promise;
+      const cont=document.getElementById('pdf-canvas-container');
+      if(!cont)return;cont.innerHTML='';
+      for(let i=1;i<=pdf.numPages;i++){
+        const page=await pdf.getPage(i);
+        const vp=page.getViewport({scale:1.4});
+        const canvas=document.createElement('canvas');canvas.width=vp.width;canvas.height=vp.height;
+        const ctx=canvas.getContext('2d');
+        await page.render({canvasContext:ctx,viewport:vp}).promise;
+        cont.appendChild(canvas);
+      }
+    }catch(e){container.innerHTML=`<div style="padding:40px;color:#dc2626;">PDF rendering failed: ${e.message}</div>`;}
+    return;
+  }
+
+  // Images
+  if(['jpg','jpeg','png','gif','webp','bmp'].includes(ext)||type.startsWith('image/')){
+    container.innerHTML=`<div style="padding:20px;text-align:center;background:#f8fafc;min-height:400px;display:flex;align-items:center;justify-content:center;">
+      <img src="${fd.dataUrl}" style="max-width:100%;max-height:75vh;border-radius:4px;box-shadow:0 4px 20px rgba(0,0,0,0.1);" />
+    </div>`;return;
+  }
+
+  // DOCX
+  if((ext==='docx'||ext==='doc')&&window.mammoth){
+    container.innerHTML=`<div style="padding:40px;color:#6b7280;">Converting document...</div>`;
+    try{
+      const b64=fd.dataUrl.split(',')[1];
+      const binary=atob(b64);const bytes=new Uint8Array(binary.length);
+      for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+      const result=await mammoth.convertToHtml({arrayBuffer:bytes.buffer});
+      container.innerHTML=`<div class="docx-preview">${result.value}</div>`;
+    }catch(e){container.innerHTML=`<div style="padding:40px;color:#dc2626;">Word conversion failed: ${e.message}</div>`;}
+    return;
+  }
+
+  // Plain text
+  if(['txt','md','csv','json','xml','html'].includes(ext)||type.startsWith('text/')){
+    try{
+      const b64=fd.dataUrl.split(',')[1];
+      const text=decodeURIComponent(escape(atob(b64)));
+      container.innerHTML=`<div style="padding:24px;"><pre style="font-family:monospace;font-size:13px;white-space:pre-wrap;word-break:break-word;color:#1a1a1a;line-height:1.6;">${text.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</pre></div>`;
+    }catch(e){container.innerHTML=`<div style="padding:40px;color:#dc2626;">Text rendering failed.</div>`;}
+    return;
+  }
+
+  // Unsupported
+  container.innerHTML=`<div style="padding:60px;text-align:center;color:#6b7280;">
+    <div style="font-size:48px;margin-bottom:16px;">📎</div>
+    <div style="font-size:15px;font-weight:600;margin-bottom:8px;">${name}</div>
+    <div style="font-size:13px;margin-bottom:20px;">Preview not available for this file type (${ext.toUpperCase()})</div>
+    <button class="btn-p" style="background:${ac()};" onclick="dlVersion(${docId},${ver})">Download File</button>
+  </div>`;
+}
+
+function closePreview(){S.preview=null;re();}
+
+// ═══════════════════════════════════
+// UI HELPERS
+// ═══════════════════════════════════
+const SC={Draft:{bg:'#fef3c7',c:'#92400e'},'Under Review':{bg:'#dbeafe',c:'#1e40af'},Executed:{bg:'#d1fae5',c:'#065f46'},Superseded:{bg:'#f3f4f6',c:'#6b7280'},Archived:{bg:'#f3f4f6',c:'#374151'},Active:{bg:'#d1fae5',c:'#065f46'},'On Hold':{bg:'#fef3c7',c:'#92400e'},Closed:{bg:'#f3f4f6',c:'#6b7280'}};
+const badge=l=>{const c=SC[l]||{bg:'#f3f4f6',c:'#374151'};return`<span class="badge" style="background:${c.bg};color:${c.c};">${l}</span>`;};
+
+function navI(lbl,pg,icon){
+  const active=S.page===pg;
+  return`<button class="nav-btn" onclick="nav('${pg}')" style="background:${active?'rgba(255,255,255,0.12)':'transparent'};color:${active?'#fff':'rgba(255,255,255,0.6)'};font-weight:${active?600:400};border-left-color:${active?'#60a5fa':'transparent'};">
+    <span>${icon}</span>${lbl}</button>`;
+}
+function fld(lbl,req,content,err=''){
+  return`<div class="field"><label>${lbl}${req?'<span style="color:#dc2626;margin-left:2px;">*</span>':''}</label>${content}${err?`<div class="err">${err}</div>`:''}</div>`;
+}
+
+// ═══════════════════════════════════
+// SIDEBAR & TOPBAR
+// ═══════════════════════════════════
+function sidebar(){
+  return`<div style="width:220px;min-height:100vh;background:#1a1a2e;color:#fff;display:flex;flex-direction:column;flex-shrink:0;">
+    <div style="padding:22px 20px 16px;border-bottom:1px solid rgba(255,255,255,0.08);">
+      <div style="font-size:18px;font-weight:800;letter-spacing:-0.02em;">DMS</div>
+      <div style="font-size:10px;color:rgba(255,255,255,0.35);margin-top:2px;letter-spacing:0.1em;text-transform:uppercase;">Document Management</div>
+    </div>
+    <nav style="flex:1;padding-top:8px;">
+      ${navI('Dashboard','dashboard','◼')}
+      ${navI('Clients','clients','👤')}
+      ${navI('Matters','matters','📁')}
+      ${navI('Documents','documents','📄')}
+      ${navI('Activity Log','activity','📋')}
+    </nav>
+    <div style="border-top:1px solid rgba(255,255,255,0.08);padding:4px 0 8px;">
+      ${navI('Settings','settings','⚙')}
+      ${navI('Developer','developer','⚡')}
+    </div>
+  </div>`;
+}
+
+function topbar(){
+  let crumb='';
+  if(S.page==='client'){const c=gc(S.selClient);crumb=c?c.name:'';}
+  else if(S.page==='matter'){const m=gm(S.selMatter);const c=m?gc(m.clientId):null;crumb=c&&m?c.name+' → '+m.name:'';}
+  else if(S.page==='doc'){const d=gd(S.selDoc);const m=d?gm(d.matterId):null;const c=m?gc(m.clientId):null;crumb=c&&m&&d?c.name+' → '+m.name+' → '+d.correctedName:'';}
+  return`<div style="height:52px;background:${sf()};border-bottom:1px solid ${br()};display:flex;align-items:center;justify-content:space-between;padding:0 24px;flex-shrink:0;">
+    <div style="font-size:12px;color:${mu()};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%;">${crumb}</div>
+    <button class="btn-p" style="background:${ac()};font-size:12px;padding:6px 14px;" onclick="syncAll()">⬇ Sync All</button>
+  </div>`;
+}
+
+// ═══════════════════════════════════
+// PAGES
+// ═══════════════════════════════════
+function pgDashboard(){
+  const pd=dn()*2;
+  const rdocs=[...S.documents].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)).slice(0,5);
+  const am=S.matters.filter(m=>m.status==='Active').slice(0,5);
+  return`<div style="padding:${pd}px;">
+    <h1 style="font-size:22px;font-weight:700;color:${tc()};margin-bottom:4px;">Dashboard</h1>
+    <p style="color:${mu()};font-size:13px;margin-bottom:24px;">${new Date().toLocaleDateString('en-GB',{weekday:'long',year:'numeric',month:'long',day:'numeric'})}</p>
+    <div class="three-col" style="margin-bottom:24px;">
+      ${[['Clients',S.clients.length,'#3b82f6'],['Active Matters',S.matters.filter(m=>m.status==='Active').length,'#10b981'],['Documents',S.documents.length,'#8b5cf6']].map(([l,v,c])=>`
+        <div class="stat-card" style="background:${sf()};border:1px solid ${br()};">
+          <div style="font-size:28px;font-weight:700;color:${c};">${v}</div>
+          <div style="font-size:11px;color:${mu()};font-weight:600;text-transform:uppercase;letter-spacing:0.05em;margin-top:2px;">${l}</div>
+        </div>`).join('')}
+    </div>
+    <div class="two-col" style="margin-bottom:20px;">
+      <div style="background:${sf()};border:1px solid ${br()};border-radius:8px;padding:20px;">
+        <div style="font-weight:600;font-size:14px;color:${tc()};margin-bottom:14px;display:flex;justify-content:space-between;">Recent Documents <button onclick="nav('documents')" style="background:none;border:none;color:#3b82f6;cursor:pointer;font-size:12px;">View all</button></div>
+        ${rdocs.length===0?`<div style="color:${mu()};font-size:13px;">No documents yet.</div>`:rdocs.map(doc=>{const m=gm(doc.matterId);const c=gc(doc.clientId);return`
+          <div onclick="openDoc(${doc.id})" style="padding:9px 0;border-bottom:1px solid ${br()};cursor:pointer;">
+            <div style="font-size:12px;font-weight:600;color:${tc()};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${doc.correctedName} <span style="color:${mu()};font-weight:400;">[v${doc.version}]</span></div>
+            <div style="font-size:11px;color:${mu()};">${c?.name||''} → ${m?.name||''}</div>
+          </div>`;}).join('')}
+      </div>
+      <div style="background:${sf()};border:1px solid ${br()};border-radius:8px;padding:20px;">
+        <div style="font-weight:600;font-size:14px;color:${tc()};margin-bottom:14px;display:flex;justify-content:space-between;">Active Matters <button onclick="nav('matters')" style="background:none;border:none;color:#3b82f6;cursor:pointer;font-size:12px;">View all</button></div>
+        ${am.length===0?`<div style="color:${mu()};font-size:13px;">No active matters.</div>`:am.map(m=>{const c=gc(m.clientId);const dc=md(m.id).length;return`
+          <div onclick="openMatter(${m.id})" style="padding:9px 0;border-bottom:1px solid ${br()};cursor:pointer;">
+            <div style="font-size:12px;font-weight:600;color:${tc()};">${m.name}</div>
+            <div style="font-size:11px;color:${mu()};">${c?.name||''} · ${dc} doc${dc!==1?'s':''} · ${m.practiceArea}</div>
+          </div>`;}).join('')}
+      </div>
+    </div>
+    <div style="background:${sf()};border:1px solid ${br()};border-radius:8px;padding:20px;">
+      <div style="font-weight:600;font-size:14px;color:${tc()};margin-bottom:12px;">Recent Activity</div>
+      ${S.activity.slice(0,6).length===0?`<div style="color:${mu()};font-size:13px;">No activity yet.</div>`:S.activity.slice(0,6).map(a=>`<div style="padding:6px 0;border-bottom:1px solid ${br()};font-size:12px;color:${mu()};"><span style="color:${tc()};font-weight:500;">[${a.ts}]</span> ${a.message}</div>`).join('')}
+    </div>
+  </div>`;
+}
+
+function pgClients(){
+  const pd=dn()*2;
+  return`<div style="padding:${pd}px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;">
+      <h1 style="font-size:22px;font-weight:700;color:${tc()};margin:0;">Clients</h1>
+      <button class="btn-p" style="background:${ac()};" onclick="openModal('newClient')">+ New Client</button>
+    </div>
+    ${S.clients.length===0?`<div style="background:${sf()};border:1px solid ${br()};border-radius:8px;padding:40px;text-align:center;color:${mu()};">No clients yet. Create your first client to get started.</div>`:
+    `<div style="display:grid;gap:12px;">${S.clients.map(client=>{const mcount=cm(client.id).filter(m=>m.status==='Active').length;const dc=S.documents.filter(d=>d.clientId===client.id).length;return`
+      <div style="background:${sf()};border:1px solid ${br()};border-radius:8px;padding:18px;display:flex;justify-content:space-between;align-items:center;">
+        <div onclick="openClient(${client.id})" style="cursor:pointer;flex:1;">
+          <div style="font-weight:600;font-size:15px;color:${tc()};">${client.name}</div>
+          <div style="font-size:11px;color:${mu()};margin-top:2px;">Code: C${client.code} · ${mcount} active matter${mcount!==1?'s':''} · ${dc} document${dc!==1?'s':''}</div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn-s" onclick="openClient(${client.id})">Open</button>
+          <button class="btn-d" onclick="cfm('Delete client and all its data?',()=>delClient(${client.id}))">Delete</button>
+        </div>
+      </div>`;}).join('')}</div>`}
+  </div>`;
+}
+
+function pgClient(){
+  const client=gc(S.selClient);if(!client)return`<div style="padding:40px;color:${mu()};">Not found.</div>`;
+  const cms=cm(client.id);const pd=dn()*2;
+  return`<div style="padding:${pd}px;">
+    <div style="font-size:12px;color:${mu()};margin-bottom:8px;cursor:pointer;" onclick="nav('clients')">← Clients</div>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:24px;">
+      <div>
+        <h1 style="font-size:22px;font-weight:700;color:${tc()};margin:0;">${client.name}</h1>
+        <div style="font-size:12px;color:${mu()};margin-top:2px;">Client Code: C${client.code}${client.notes?' · '+client.notes:''}</div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn-p" style="background:${ac()};" onclick="S.selClient=${client.id};openModal('newMatter')">+ New Matter</button>
+        <button class="btn-d" onclick="cfm('Delete this client and all its data?',()=>{delClient(${client.id});nav('clients');})">Delete Client</button>
+      </div>
+    </div>
+    ${cms.length===0?`<div style="background:${sf()};border:1px solid ${br()};border-radius:8px;padding:40px;text-align:center;color:${mu()};">No matters yet.</div>`:
+    `<div style="display:grid;gap:12px;">${cms.map(m=>{const dc=md(m.id).length;return`
+      <div style="background:${sf()};border:1px solid ${br()};border-radius:8px;padding:18px;display:flex;justify-content:space-between;align-items:center;">
+        <div onclick="openMatter(${m.id})" style="cursor:pointer;flex:1;">
+          <div style="font-weight:600;font-size:14px;color:${tc()};">${m.name}</div>
+          <div style="font-size:11px;color:${mu()};margin-top:2px;">${m.practiceArea} · ${dc} doc${dc!==1?'s':''}</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">${badge(m.status)}
+          <button class="btn-s" onclick="openMatter(${m.id})">Open</button>
+          <button class="btn-d" onclick="cfm('Delete this matter?',()=>delMatter(${m.id}))">Delete</button>
+        </div>
+      </div>`;}).join('')}</div>`}
+  </div>`;
+}
+
+function pgMatters(){
+  const pd=dn()*2;
+  const fl=S.matters.filter(m=>{const c=gc(m.clientId);const q=(S.smat||'').toLowerCase();
+    return(!q||m.name.toLowerCase().includes(q)||(c?.name||'').toLowerCase().includes(q)||(m.practiceArea||'').toLowerCase().includes(q))&&(!S.fms||m.status===S.fms);});
+  return`<div style="padding:${pd}px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+      <h1 style="font-size:22px;font-weight:700;color:${tc()};margin:0;">All Matters</h1>
+      <span style="font-size:13px;color:${mu()};">${fl.length} of ${S.matters.length}</span>
+    </div>
+    <div style="display:flex;gap:10px;margin-bottom:16px;">
+      <input type="text" value="${S.smat||''}" placeholder="Search matters..." oninput="S.smat=this.value;re()" style="max-width:280px;"/>
+      <select onchange="S.fms=this.value;re()" style="max-width:160px;"><option value="">All statuses</option>${S.devConfig.matterStatuses.map(s=>`<option value="${s}"${S.fms===s?' selected':''}>${s}</option>`).join('')}</select>
+    </div>
+    ${fl.length===0?`<div style="color:${mu()};font-size:13px;">No matters found.</div>`:
+    `<div style="display:grid;gap:10px;">${fl.map(m=>{const c=gc(m.clientId);const dc=md(m.id).length;return`
+      <div onclick="openMatter(${m.id})" style="background:${sf()};border:1px solid ${br()};border-radius:8px;padding:16px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;">
+        <div>
+          <div style="font-weight:600;font-size:14px;color:${tc()};">${c?.name||''} → ${m.name}</div>
+          <div style="font-size:11px;color:${mu()};margin-top:2px;">${m.practiceArea} · ${dc} doc${dc!==1?'s':''}</div>
+        </div>${badge(m.status)}
+      </div>`;}).join('')}</div>`}
+  </div>`;
+}
+
+function pgMatter(){
+  const matter=gm(S.selMatter);const client=matter?gc(matter.clientId):null;
+  if(!matter||!client)return`<div style="padding:40px;color:${mu()};">Not found.</div>`;
+  const docs=md(matter.id);const pd=dn()*2;
+  return`<div style="padding:${pd}px;">
+    <div style="font-size:12px;color:${mu()};margin-bottom:8px;">
+      <span onclick="nav('clients')" style="cursor:pointer;">Clients</span> →
+      <span onclick="openClient(${client.id})" style="cursor:pointer;">${client.name}</span> → ${matter.name}
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px;">
+      <div>
+        <h1 style="font-size:22px;font-weight:700;color:${tc()};margin:0;">${matter.name}</h1>
+        <div style="font-size:12px;color:${mu()};margin-top:4px;">${matter.practiceArea} · Code: ${client.code}${String(matter.code).padStart(2,'0')}${matter.matterRef?' · Ref: '+matter.matterRef:''}</div>
+        ${matter.description?`<div style="font-size:12px;color:${mu()};margin-top:2px;">${matter.description}</div>`:''}
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">${badge(matter.status)}
+        <button class="btn-p" style="background:${ac()};" onclick="openModal('upload',{mid:${matter.id}})">Upload Document</button>
+        <button class="btn-d" onclick="cfm('Delete this matter?',()=>{delMatter(${matter.id});openClient(${client.id});})">Delete</button>
+      </div>
+    </div>
+    ${docs.length===0?`<div style="background:${sf()};border:1px solid ${br()};border-radius:8px;padding:40px;text-align:center;color:${mu()};">No documents yet.</div>`:
+    `<div style="background:${sf()};border:1px solid ${br()};border-radius:8px;overflow:hidden;">
+      <table><thead><tr style="background:${dk()?'#1e293b':'#f9fafb'};">${['Document','Type','Counterparty','Lang','Status','Ver',''].map(h=>`<th style="font-size:11px;font-weight:600;color:${mu()};text-transform:uppercase;letter-spacing:0.05em;border-bottom:1px solid ${br()};">${h}</th>`).join('')}</tr></thead>
+      <tbody>${docs.map(doc=>`
+        <tr style="border-bottom:1px solid ${br()};">
+          <td><div onclick="openDoc(${doc.id})" style="font-size:13px;font-weight:600;color:${tc()};cursor:pointer;">${doc.correctedName}</div><div style="font-size:10px;color:${mu()};font-family:monospace;">[${doc.uniqueNum}]</div></td>
+          <td style="font-size:12px;color:${mu()};">${doc.documentType}</td>
+          <td style="font-size:12px;color:${mu()};">${doc.counterparty||'—'}</td>
+          <td style="font-size:12px;color:${mu()};">${doc.language}</td>
+          <td>${badge(doc.status)}</td>
+          <td style="font-size:12px;color:${mu()};">v${doc.version}</td>
+          <td><div style="display:flex;gap:5px;">
+            <button class="btn-s" style="padding:4px 8px;font-size:11px;" onclick="openDoc(${doc.id})">View</button>
+            <button class="btn-s" style="padding:4px 8px;font-size:11px;" onclick="openPreview(${doc.id},${doc.version})">👁</button>
+            <button class="btn-s" style="padding:4px 8px;font-size:11px;" onclick="openModal('newVer',{docId:${doc.id}})">+Ver</button>
+            <button class="btn-d" style="padding:4px 8px;font-size:11px;" onclick="cfm('Delete this document?',()=>delDoc(${doc.id}))">Del</button>
+          </div></td>
+        </tr>`).join('')}
+      </tbody></table>
+    </div>`}
+  </div>`;
+}
+
+function pgDoc(){
+  const doc=gd(S.selDoc);if(!doc)return`<div style="padding:40px;color:${mu()};">Not found.</div>`;
+  const matter=gm(doc.matterId);const client=gc(doc.clientId);const pd=dn()*2;
+  return`<div style="padding:${pd}px;">
+    <div style="font-size:12px;color:${mu()};margin-bottom:8px;">
+      <span onclick="nav('clients')" style="cursor:pointer;">Clients</span> →
+      <span onclick="openClient(${client?.id})" style="cursor:pointer;">${client?.name}</span> →
+      <span onclick="openMatter(${matter?.id})" style="cursor:pointer;">${matter?.name}</span> → ${doc.correctedName}
+    </div>
+    <div style="background:${sf()};border:1px solid ${br()};border-radius:8px;padding:24px;margin-bottom:20px;">
+      <div style="font-family:monospace;font-size:12px;color:${mu()};background:${dk()?'#0f172a':'#f8fafc'};padding:12px;border-radius:6px;margin-bottom:16px;word-break:break-all;">${doc.generatedName}</div>
+      <div class="three-col">
+        ${[['Document Name',doc.correctedName],['Document Type',doc.documentType],['Status',doc.status],['Counterparty',doc.counterparty||'—'],['Language',doc.language],['Confidentiality',doc.confidentiality],['Received/Sent',doc.receivedSent||'—'],['Expiry Date',doc.expiryDate||'—'],['Unique Number',doc.uniqueNum]].map(([l,v])=>`
+          <div><div style="font-size:10px;font-weight:600;color:${mu()};text-transform:uppercase;letter-spacing:0.05em;margin-bottom:2px;">${l}</div><div style="font-size:13px;color:${tc()};font-weight:500;">${v}</div></div>`).join('')}
+      </div>
+      ${doc.notes?`<div style="margin-top:16px;padding:12px;background:${dk()?'#0f172a':'#f8fafc'};border-radius:6px;font-size:12px;color:${mu()};"><strong>Notes:</strong> ${doc.notes}</div>`:''}
+    </div>
+    <div style="display:flex;gap:10px;margin-bottom:20px;flex-wrap:wrap;">
+      <button class="btn-p" style="background:${ac()};" onclick="openModal('newVer',{docId:${doc.id}})">Upload New Version</button>
+      <button class="btn-s" onclick="openPreview(${doc.id},${doc.version})">👁 Preview Latest</button>
+      <button class="btn-s" onclick="dlVersion(${doc.id},${doc.version})">⬇ Download Latest</button>
+      <button class="btn-d" onclick="cfm('Delete this document?',()=>{delDoc(${doc.id});openMatter(${matter?.id});})">Delete</button>
+    </div>
+    <div style="background:${sf()};border:1px solid ${br()};border-radius:8px;padding:20px;">
+      <div style="font-weight:600;font-size:14px;color:${tc()};margin-bottom:14px;">Version History</div>
+      ${doc.versions.map(v=>{const fd=FileStore.get(doc.id,v.v);return`
+        <div class="version-row">
+          <div style="flex:1;">
+            <span style="font-weight:600;color:${tc()};">v${v.v}</span>
+            <span style="color:${mu()};margin-left:8px;font-size:11px;">${fmtD(v.date)}</span>
+            ${v.notes?`<span style="color:${mu()};margin-left:8px;font-size:11px;">— ${v.notes}</span>`:''}
+            ${fd?`<span style="color:#10b981;margin-left:8px;font-size:10px;font-weight:600;">FILE ATTACHED</span>`:`<span style="color:${mu()};margin-left:8px;font-size:10px;">no file</span>`}
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-s" style="padding:3px 9px;font-size:11px;" onclick="openPreview(${doc.id},${v.v})">👁 Preview</button>
+            <button class="btn-s" style="padding:3px 9px;font-size:11px;" onclick="dlVersion(${doc.id},${v.v})">⬇ Download</button>
+          </div>
+        </div>`;}).join('')}
+    </div>
+  </div>`;
+}
+
+function pgDocuments(){
+  const pd=dn()*2;
+  const fl=S.documents.filter(doc=>{
+    const m=gm(doc.matterId);const c=gc(doc.clientId);const q=(S.sdocs||'').toLowerCase();
+    const metaMatch=!q||doc.correctedName.toLowerCase().includes(q)||(doc.counterparty||'').toLowerCase().includes(q)||(doc.notes||'').toLowerCase().includes(q)||(c?.name||'').toLowerCase().includes(q)||(m?.name||'').toLowerCase().includes(q)||(doc.documentType||'').toLowerCase().includes(q);
+    const textMatch=q&&doc.fullText?doc.fullText.toLowerCase().includes(q):false;
+    return(metaMatch||textMatch)&&(!S.fst||doc.status===S.fst)&&(!S.fcf||doc.confidentiality===S.fcf)&&(!S.fla||doc.language===S.fla)&&(!S.fpa||gm(doc.matterId)?.practiceArea===S.fpa);
+  });
+  return`<div style="padding:${pd}px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+      <h1 style="font-size:22px;font-weight:700;color:${tc()};margin:0;">All Documents</h1>
+      <span style="font-size:13px;color:${mu()};">${fl.length} of ${S.documents.length}</span>
+    </div>
+    <div style="background:${dk()?'#1e293b':'#eff6ff'};border:1px solid ${dk()?'#334155':'#bfdbfe'};border-radius:6px;padding:10px 14px;margin-bottom:14px;font-size:12px;color:${dk()?'#93c5fd':'#1d4ed8'};">
+      🔍 Search works across document names, metadata, counterparty, notes, <strong>and document content</strong> (PDF, Word, TXT).
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
+      <input type="text" value="${S.sdocs||''}" placeholder="Search everything including document content..." oninput="S.sdocs=this.value;re()" style="max-width:340px;"/>
+      <select onchange="S.fst=this.value;re()" style="max-width:150px;"><option value="">All statuses</option>${S.devConfig.documentStatuses.map(s=>`<option value="${s}"${S.fst===s?' selected':''}>${s}</option>`).join('')}</select>
+      <select onchange="S.fcf=this.value;re()" style="max-width:150px;"><option value="">All confidentiality</option>${S.devConfig.confidentialityLevels.map(s=>`<option value="${s}"${S.fcf===s?' selected':''}>${s}</option>`).join('')}</select>
+      <select onchange="S.fla=this.value;re()" style="max-width:110px;"><option value="">All languages</option>${S.devConfig.languages.map(s=>`<option value="${s}"${S.fla===s?' selected':''}>${s}</option>`).join('')}</select>
+      <select onchange="S.fpa=this.value;re()" style="max-width:180px;"><option value="">All practice areas</option>${S.devConfig.practiceAreas.map(s=>`<option value="${s}"${S.fpa===s?' selected':''}>${s}</option>`).join('')}</select>
+    </div>
+    ${fl.length===0?`<div style="color:${mu()};font-size:13px;">No documents found.</div>`:
+    `<div style="background:${sf()};border:1px solid ${br()};border-radius:8px;overflow:hidden;">
+      <table><thead><tr style="background:${dk()?'#1e293b':'#f9fafb'};">${['Document','Client → Matter','Type','Status','Lang','v',''].map(h=>`<th style="font-size:11px;font-weight:600;color:${mu()};text-transform:uppercase;border-bottom:1px solid ${br()};">${h}</th>`).join('')}</tr></thead>
+      <tbody>${fl.map(doc=>{const m=gm(doc.matterId);const c=gc(doc.clientId);
+        // highlight match in content
+        const q=(S.sdocs||'').toLowerCase();
+        const inContent=q&&doc.fullText&&doc.fullText.toLowerCase().includes(q)&&!doc.correctedName.toLowerCase().includes(q);
+        return`
+        <tr style="border-bottom:1px solid ${br()};">
+          <td><div onclick="openDoc(${doc.id})" style="font-size:13px;font-weight:600;color:${tc()};cursor:pointer;">${doc.correctedName}</div>
+            <div style="font-size:10px;color:${mu()};font-family:monospace;">[${doc.uniqueNum}]</div>
+            ${inContent?`<div style="font-size:10px;color:#2563eb;margin-top:2px;">📄 Found in document content</div>`:''}
+          </td>
+          <td style="font-size:12px;color:${mu()};">${c?.name||''} → ${m?.name||''}</td>
+          <td style="font-size:12px;color:${mu()};">${doc.documentType}</td>
+          <td>${badge(doc.status)}</td>
+          <td style="font-size:12px;color:${mu()};">${doc.language}</td>
+          <td style="font-size:12px;color:${mu()};">v${doc.version}</td>
+          <td><div style="display:flex;gap:5px;">
+            <button class="btn-s" style="padding:4px 8px;font-size:11px;" onclick="openDoc(${doc.id})">View</button>
+            <button class="btn-s" style="padding:4px 8px;font-size:11px;" onclick="openPreview(${doc.id},${doc.version})">👁</button>
+          </div></td>
+        </tr>`;}).join('')}</tbody></table>
+    </div>`}
+  </div>`;
+}
+
+function pgActivity(){
+  const pd=dn()*2;
+  return`<div style="padding:${pd}px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;">
+      <h1 style="font-size:22px;font-weight:700;color:${tc()};margin:0;">Activity Log</h1>
+      <button class="btn-d" onclick="cfm('Clear all activity?',()=>ss({activity:[]}))">Clear Log</button>
+    </div>
+    <div style="background:${sf()};border:1px solid ${br()};border-radius:8px;overflow:hidden;">
+      ${S.activity.length===0?`<div style="padding:40px;text-align:center;color:${mu()};">No activity yet.</div>`:
+      S.activity.map(a=>`<div style="padding:12px 16px;border-bottom:1px solid ${br()};font-size:12px;"><span style="color:${mu()};font-family:monospace;">[${a.ts}]</span><span style="color:${tc()};margin-left:10px;">${a.message}</span></div>`).join('')}
+    </div>
+  </div>`;
+}
+
+function pgSettings(){
+  const pd=dn()*2;
+  return`<div style="padding:${pd}px;max-width:600px;">
+    <h1 style="font-size:22px;font-weight:700;color:${tc()};margin-bottom:24px;">Settings</h1>
+    <div style="background:${sf()};border:1px solid ${br()};border-radius:8px;padding:24px;display:flex;flex-direction:column;gap:20px;">
+      ${fld('Theme',false,`<div style="display:flex;gap:10px;">${['light','dark'].map(t=>`<button class="btn-s" onclick="updSetting('theme','${t}')" style="background:${S.settings.theme===t?ac():'#fff'};color:${S.settings.theme===t?'#fff':'#374151'};text-transform:capitalize;">${t}</button>`).join('')}</div>`)}
+      ${fld('Accent Color',false,`<div style="display:flex;gap:10px;align-items:center;"><input type="color" value="${S.settings.accentColor}" onchange="updSetting('accentColor',this.value)" style="width:40px;height:36px;border:none;cursor:pointer;border-radius:4px;"/><span style="font-size:12px;color:${mu()};font-family:monospace;">${S.settings.accentColor}</span></div>`)}
+      ${fld('Density',false,`<div style="display:flex;gap:10px;">${['compact','comfortable','spacious'].map(d=>`<button class="btn-s" onclick="updSetting('density','${d}')" style="background:${S.settings.density===d?ac():'#fff'};color:${S.settings.density===d?'#fff':'#374151'};text-transform:capitalize;">${d}</button>`).join('')}</div>`)}
+    </div>
+  </div>`;
+}
+
+function pgDeveloper(){
+  const pd=dn()*2;const dc=S.devConfig;
+  const tabs=['naming','numbering','autocorrect','metadata','categories','roles','health','branding','data'];
+  let content='';
+
+  if(S.devTab==='naming'){
+    const prev=`${dc.prefix||'GLEDPartners'}${dc.separator||' - '}ClientName${dc.separator||' - '}Document Name [v1] (12.06.2026) [2401847]`;
+    content=`<div style="background:${sf()};border:1px solid ${br()};border-radius:8px;padding:24px;max-width:700px;">
+      <h3 style="font-size:14px;font-weight:700;color:${tc()};margin-bottom:16px;">Naming Convention Engine</h3>
+      <div style="font-family:monospace;font-size:12px;background:${dk()?'#0f172a':'#f0f4ff'};padding:12px;border-radius:6px;margin-bottom:20px;word-break:break-all;color:${mu()};">Preview: <strong style="color:${tc()};">${prev}</strong></div>
+      ${fld('Prefix',false,`<input type="text" value="${dc.prefix||'GLEDPartners'}" oninput="updDC('prefix',this.value)" style="max-width:300px;"/>`)}
+      ${fld('Separator',false,`<input type="text" value="${(dc.separator||' - ').replace(/"/g,'&quot;')}" oninput="updDC('separator',this.value)" style="max-width:120px;"/>`)}
+      ${fld('Duplicate Detection',false,`<div style="display:flex;gap:10px;">${['warn','block','off'].map(o=>`<button class="btn-s" onclick="updDC('duplicateDetection','${o}')" style="background:${dc.duplicateDetection===o?ac():'#fff'};color:${dc.duplicateDetection===o?'#fff':'#374151'};text-transform:capitalize;">${o}</button>`).join('')}</div>`)}
+      <div style="margin-top:20px;padding:16px;background:${dk()?'#0f172a':'#f8fafc'};border-radius:6px;">
+        <div style="font-weight:600;font-size:12px;color:${mu()};margin-bottom:10px;text-transform:uppercase;">Name Preview Simulator</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
+          <select id="simCl" onchange="updSim()" style=""><option value="">Select client</option>${S.clients.map(c=>`<option value="${c.id}">${c.name}</option>`).join('')}</select>
+          <select id="simMa" onchange="updSim()" style=""><option value="">Select matter</option></select>
+        </div>
+        <input type="text" id="simDoc" value="Sukuk Framework Agreement" oninput="updSim()" style="margin-bottom:10px;"/>
+        <div id="simPrev" style="font-family:monospace;font-size:11px;color:${tc()};background:${sf()};padding:10px;border-radius:4px;border:1px solid ${br()};word-break:break-all;">Fill in fields to preview...</div>
+      </div>
+    </div>`;
+  }
+  else if(S.devTab==='numbering'){
+    content=`<div style="background:${sf()};border:1px solid ${br()};border-radius:8px;padding:24px;max-width:500px;">
+      <h3 style="font-size:14px;font-weight:700;color:${tc()};margin-bottom:16px;">Numbering System</h3>
+      ${fld('Client Code Start',false,`<input type="number" value="${dc.clientCodeStart||24}" onchange="updDC('clientCodeStart',parseInt(this.value))" style="max-width:150px;"/>`)}
+      ${fld('Matter Code Start',false,`<input type="number" value="${dc.matterCodeStart||1}" onchange="updDC('matterCodeStart',parseInt(this.value))" style="max-width:150px;"/>`)}
+      ${fld('Sequence Start',false,`<input type="number" value="${dc.sequenceStart||847}" onchange="updDC('sequenceStart',parseInt(this.value))" style="max-width:150px;"/>`)}
+      <div style="margin-top:20px;"><div style="font-weight:600;font-size:12px;color:${mu()};text-transform:uppercase;margin-bottom:10px;">Code Registry</div>
+      <table><thead><tr>${['Client','Code','Matters'].map(h=>`<th style="border-bottom:1px solid ${br()};color:${mu()};font-weight:600;font-size:11px;text-transform:uppercase;">${h}</th>`).join('')}</tr></thead>
+      <tbody>${S.clients.length===0?`<tr><td colspan="3" style="color:${mu()};text-align:center;">No clients yet</td></tr>`:S.clients.map(c=>`<tr style="border-bottom:1px solid ${br()};"><td style="color:${tc()};">${c.name}</td><td style="color:${mu()};font-family:monospace;">C${c.code}</td><td style="color:${mu()};">${cm(c.id).length}</td></tr>`).join('')}</tbody></table></div>
+    </div>`;
+  }
+  else if(S.devTab==='autocorrect'){
+    const rules=dc.autocorrectRules||[];
+    content=`<div style="background:${sf()};border:1px solid ${br()};border-radius:8px;padding:24px;max-width:600px;">
+      <h3 style="font-size:14px;font-weight:700;color:${tc()};margin-bottom:4px;">Auto-correct Rules</h3>
+      <p style="font-size:12px;color:${mu()};margin-bottom:16px;">Applied to document names at upload.</p>
+      ${rules.map(r=>`<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+        <input type="text" value="${r.from}" oninput="updRule(${r.id},'from',this.value)" style="max-width:140px;"/>
+        <span style="color:${mu()};font-size:12px;">→</span>
+        <input type="text" value="${r.to}" oninput="updRule(${r.id},'to',this.value)" style="max-width:140px;"/>
+        <button onclick="rmRule(${r.id})" style="background:none;border:1px solid #fca5a5;border-radius:4px;color:#dc2626;cursor:pointer;padding:4px 8px;font-size:11px;font-family:inherit;">Remove</button>
+      </div>`).join('')}
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <input type="text" id="rFrom" placeholder="From" style="max-width:140px;"/>
+        <span style="color:${mu()};font-size:12px;align-self:center;">→</span>
+        <input type="text" id="rTo" placeholder="To" style="max-width:140px;"/>
+        <button class="btn-p" style="background:${ac()};font-size:12px;padding:8px 14px;" onclick="addRule()">Add</button>
+      </div>
+    </div>`;
+  }
+  else if(S.devTab==='metadata'){
+    const mf=dc.mandatoryFields||[];
+    const fields=[{key:'documentName',label:'Document Name'},{key:'documentType',label:'Document Type'},{key:'status',label:'Status'},{key:'confidentiality',label:'Confidentiality'},{key:'language',label:'Language'},{key:'counterparty',label:'Counterparty'},{key:'notes',label:'Notes'},{key:'expiryDate',label:'Expiry Date'},{key:'receivedSent',label:'Received / Sent'}];
+    content=`<div style="background:${sf()};border:1px solid ${br()};border-radius:8px;padding:24px;max-width:500px;">
+      <h3 style="font-size:14px;font-weight:700;color:${tc()};margin-bottom:4px;">Mandatory Fields</h3>
+      <p style="font-size:12px;color:${mu()};margin-bottom:16px;">Toggle which fields must be filled before saving.</p>
+      ${fields.map(f=>{const isM=mf.includes(f.key);return`
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid ${br()};">
+          <span style="font-size:13px;color:${tc()};">${f.label}</span>
+          <button class="btn-s" onclick="togMand('${f.key}')" style="padding:4px 12px;font-size:11px;background:${isM?'#d1fae5':'#fff'};color:${isM?'#065f46':'#6b7280'};font-weight:${isM?700:400};">${isM?'Mandatory':'Optional'}</button>
+        </div>`;}).join('')}
+    </div>`;
+  }
+  else if(S.devTab==='categories'){
+    const cats=[{label:'Document Types',key:'documentTypes'},{label:'Practice Areas',key:'practiceAreas'},{label:'Confidentiality Levels',key:'confidentialityLevels'},{label:'Document Statuses',key:'documentStatuses'},{label:'Matter Statuses',key:'matterStatuses'},{label:'Languages',key:'languages'}];
+    content=`<div style="max-width:700px;">${cats.map(cat=>`
+      <div style="background:${sf()};border:1px solid ${br()};border-radius:8px;padding:20px;margin-bottom:16px;">
+        <div style="font-weight:600;font-size:13px;color:${tc()};margin-bottom:12px;">${cat.label}</div>
+        <div style="display:flex;flex-wrap:wrap;margin-bottom:12px;">${(dc[cat.key]||[]).map((item,i)=>`<span class="tag">${item} <button onclick="rmCat('${cat.key}',${i})" style="background:none;border:none;color:#9ca3af;cursor:pointer;font-size:14px;line-height:1;padding:0;margin-left:2px;">×</button></span>`).join('')}</div>
+        <div style="display:flex;gap:8px;">
+          <input type="text" id="nc_${cat.key}" placeholder="Add new..." style="max-width:200px;" onkeydown="if(event.key==='Enter')addCat('${cat.key}')"/>
+          <button class="btn-p" style="background:${ac()};font-size:12px;padding:8px 14px;" onclick="addCat('${cat.key}')">Add</button>
+        </div>
+      </div>`).join('')}</div>`;
+  }
+  else if(S.devTab==='roles'){
+    content=`<div style="background:${sf()};border:1px solid ${br()};border-radius:8px;padding:24px;max-width:700px;">
+      <h3 style="font-size:14px;font-weight:700;color:${tc()};margin-bottom:4px;">Access & Roles</h3>
+      <p style="font-size:12px;color:${mu()};margin-bottom:16px;">Active when users are added.</p>
+      <table><thead><tr>${['Role','Upload','Edit','Delete','View All'].map(h=>`<th style="border-bottom:1px solid ${br()};color:${mu()};font-weight:600;font-size:11px;text-transform:uppercase;">${h}</th>`).join('')}</tr></thead>
+      <tbody>${Object.entries(dc.roles||{}).map(([role,perms])=>`
+        <tr style="border-bottom:1px solid ${br()};">
+          <td style="font-weight:600;color:${tc()};">${role}</td>
+          ${['upload','edit','delete','viewAll'].map(p=>`<td><button class="btn-s" onclick="togRole('${role}','${p}')" style="padding:3px 10px;font-size:11px;background:${perms[p]?'#d1fae5':'#fff'};color:${perms[p]?'#065f46':'#9ca3af'};">${perms[p]?'✓':'×'}</button></td>`).join('')}
+        </tr>`).join('')}
+      </tbody></table>
+    </div>`;
+  }
+  else if(S.devTab==='health'){
+    const orphaned=S.documents.filter(d=>!S.matters.find(m=>m.id===d.matterId)).length;
+    const withFiles=S.documents.filter(d=>d.hasFile).length;
+    content=`<div style="background:${sf()};border:1px solid ${br()};border-radius:8px;padding:24px;max-width:500px;">
+      <h3 style="font-size:14px;font-weight:700;color:${tc()};margin-bottom:20px;">System Health</h3>
+      ${[['Total Clients',S.clients.length,false],['Total Matters',S.matters.length,false],['Active Matters',S.matters.filter(m=>m.status==='Active').length,false],['Total Documents',S.documents.length,false],['Documents with Files',withFiles,false],['Activity Entries',S.activity.length,false],['Orphaned Documents',orphaned,true]].map(([l,v,w])=>`
+        <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid ${br()};">
+          <span style="font-size:13px;color:${tc()};">${l}</span>
+          <span style="font-size:13px;font-weight:700;color:${w&&v>0?'#dc2626':tc()};">${v}</span>
+        </div>`).join('')}
+    </div>`;
+  }
+  else if(S.devTab==='branding'){
+    content=`<div style="background:${sf()};border:1px solid ${br()};border-radius:8px;padding:24px;max-width:500px;">
+      <h3 style="font-size:14px;font-weight:700;color:${tc()};margin-bottom:16px;">Branding</h3>
+      ${fld('Naming Prefix',false,`<input type="text" value="${dc.prefix||'GLEDPartners'}" oninput="updDC('prefix',this.value)"/>`)}
+      ${fld('ZIP Watermark',false,`<input type="text" value="${dc.branding?.zipWatermark||'GLEDPartners DMS'}" oninput="updBrand('zipWatermark',this.value)"/>`)}
+      ${fld('Accent Color',false,`<div style="display:flex;gap:10px;align-items:center;"><input type="color" value="${S.settings.accentColor}" onchange="updSetting('accentColor',this.value)" style="width:40px;height:36px;border:none;cursor:pointer;border-radius:4px;"/><span style="font-size:12px;color:${mu()};font-family:monospace;">${S.settings.accentColor}</span></div>`)}
+    </div>`;
+  }
+  else if(S.devTab==='data'){
+    content=`<div style="background:${sf()};border:1px solid ${br()};border-radius:8px;padding:24px;max-width:500px;">
+      <h3 style="font-size:14px;font-weight:700;color:${tc()};margin-bottom:16px;">Data Management</h3>
+      <div style="background:${dk()?'#1e293b':'#fffbeb'};border:1px solid ${dk()?'#334155':'#fde68a'};border-radius:6px;padding:10px 14px;margin-bottom:16px;font-size:12px;color:${dk()?'#fcd34d':'#92400e'};">
+        ⚠ Note: Uploaded files are stored in browser localStorage. Export backup to preserve files.
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <button class="btn-s" onclick="expBkp()">Export Full Backup (JSON)</button>
+        <label class="btn-s" style="text-align:center;cursor:pointer;">Import from JSON<input type="file" accept=".json" onchange="impBkp(this)" style="display:none;"/></label>
+        <button class="btn-d" onclick="cfm('Clear ALL documents?',()=>ss({documents:[]}))">Clear All Documents</button>
+        <button class="btn-d" onclick="cfm('Clear ALL data?',()=>ss({clients:[],matters:[],documents:[],counters:{}}))">Clear All Data</button>
+        <button style="background:#6b7280;color:#fff;border:none;border-radius:5px;padding:7px 14px;font-size:13px;cursor:pointer;font-family:inherit;" onclick="cfm('Reset config to defaults?',()=>{S.devConfig=JSON.parse(JSON.stringify(DD));persist();re();})">Reset Config to Defaults</button>
+      </div>
+    </div>`;
+  }
+
+  return`<div style="padding:${pd}px;">
+    <h1 style="font-size:22px;font-weight:700;color:${tc()};margin-bottom:4px;">Developer</h1>
+    <p style="font-size:12px;color:${mu()};margin-bottom:20px;">System configuration. Changes take effect immediately.</p>
+    <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:24px;border-bottom:1px solid ${br()};">
+      ${tabs.map(t=>`<button onclick="ss({devTab:'${t}'})" style="padding:8px 14px;border:none;background:none;cursor:pointer;font-size:12px;font-weight:${S.devTab===t?700:400};color:${S.devTab===t?ac():mu()};border-bottom:2px solid ${S.devTab===t?ac():'transparent'};text-transform:capitalize;font-family:inherit;">${t}</button>`).join('')}
+    </div>
+    ${content}
+  </div>`;
+}
+
+// ═══════════════════════════════════
+// MODALS
+// ═══════════════════════════════════
+function renderModal(){
+  if(!S.modal)return'';
+  const ov=`<div class="modal-overlay" onclick="if(event.target===this)closeModal()">`;
+
+  if(S.modal==='newClient'){
+    return`${ov}<div class="modal-box" style="max-width:480px;">
+      <div class="modal-header"><span style="font-weight:600;font-size:16px;">New Client</span><button onclick="closeModal()" style="background:none;border:none;cursor:pointer;font-size:20px;color:#6b7280;">×</button></div>
+      <div class="modal-body">
+        ${fld('Client Name',true,`<input type="text" id="nc_name" placeholder="e.g. Milk Academy Süt Ürünleri A.Ş." />`)}
+        ${fld('Internal Notes',false,`<textarea id="nc_notes" rows="2" placeholder="Optional notes"></textarea>`)}
+        <div id="nc_err" style="color:#dc2626;font-size:12px;margin-bottom:10px;display:none;"></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;">
+          <button class="btn-s" onclick="closeModal()">Cancel</button>
+          <button class="btn-p" style="background:${ac()};" onclick="subNewClient()">Create Client</button>
+        </div>
+      </div>
+    </div></div>`;
+  }
+
+  if(S.modal==='newMatter'){
+    const client=gc(S.selClient);
+    return`${ov}<div class="modal-box" style="max-width:540px;">
+      <div class="modal-header"><span style="font-weight:600;font-size:16px;">New Matter</span><button onclick="closeModal()" style="background:none;border:none;cursor:pointer;font-size:20px;color:#6b7280;">×</button></div>
+      <div class="modal-body">
+        ${client?`<div style="font-size:12px;color:#6b7280;margin-bottom:16px;background:#f8fafc;padding:8px 12px;border-radius:5px;">Client: <strong>${client.name}</strong></div>`:''}
+        ${fld('Matter Name',true,`<input type="text" id="nm_name" placeholder="e.g. Sukuk Issuance 2026" />`)}
+        ${fld('Practice Area',false,`<select id="nm_pa"><option value="">— Select —</option>${S.devConfig.practiceAreas.map(p=>`<option value="${p}">${p}</option>`).join('')}</select>`)}
+        ${fld('Status',false,`<select id="nm_st">${S.devConfig.matterStatuses.map((s,i)=>`<option value="${s}"${i===0?' selected':''}>${s}</option>`).join('')}</select>`)}
+        ${fld('Description',false,`<textarea id="nm_desc" rows="2" placeholder="Brief description"></textarea>`)}
+        ${fld('Counterparty Counsel',false,`<input type="text" id="nm_cc" placeholder="Optional" />`)}
+        ${fld('Matter Reference',false,`<input type="text" id="nm_ref" placeholder="Optional internal reference" />`)}
+        <div id="nm_err" style="color:#dc2626;font-size:12px;margin-bottom:10px;display:none;"></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;">
+          <button class="btn-s" onclick="closeModal()">Cancel</button>
+          <button class="btn-p" style="background:${ac()};" onclick="subNewMatter()">Create Matter</button>
+        </div>
+      </div>
+    </div></div>`;
+  }
+
+  if(S.modal==='upload'){
+    const mid=S.mdata?.mid;const matter=gm(mid);const client=matter?gc(matter.clientId):null;
+    const mf=S.devConfig.mandatoryFields||[];const today=todayISO();
+    return`${ov}<div class="modal-box" style="max-width:720px;">
+      <div class="modal-header"><span style="font-weight:600;font-size:16px;">Upload Document</span><button onclick="closeModal()" style="background:none;border:none;cursor:pointer;font-size:20px;color:#6b7280;">×</button></div>
+      <div class="modal-body">
+        ${client&&matter?`<div style="font-size:12px;color:#6b7280;margin-bottom:16px;background:#f8fafc;padding:8px 12px;border-radius:5px;">${client.name} → ${matter.name}</div>`:''}
+        <div class="two-col">
+          <div style="grid-column:1/-1;">${fld('Document Name',mf.includes('documentName'),`<input type="text" id="up_name" placeholder="e.g. Sukuk Framework Agreement" oninput="updatePrev()" />`)}</div>
+          <div>${fld('Document Type',mf.includes('documentType'),`<select id="up_type"><option value="">— Select —</option>${S.devConfig.documentTypes.map(t=>`<option value="${t}">${t}</option>`).join('')}</select>`)}</div>
+          <div>${fld('Status',mf.includes('status'),`<select id="up_status"><option value="">— Select —</option>${S.devConfig.documentStatuses.map(s=>`<option value="${s}">${s}</option>`).join('')}</select>`)}</div>
+          <div>${fld('Counterparty',mf.includes('counterparty'),`<input type="text" id="up_cp" placeholder="e.g. Katılım Varlık Kiralama" />`)}</div>
+          <div>${fld('Language',mf.includes('language'),`<select id="up_lang"><option value="">— Select —</option>${S.devConfig.languages.map(l=>`<option value="${l}"${l==='EN'?' selected':''}>${l}</option>`).join('')}</select>`)}</div>
+          <div>${fld('Confidentiality',mf.includes('confidentiality'),`<select id="up_conf"><option value="">— Select —</option>${S.devConfig.confidentialityLevels.map(l=>`<option value="${l}">${l}</option>`).join('')}</select>`)}</div>
+          <div>${fld('Received / Sent',false,`<select id="up_rs"><option value="">— Select —</option><option>Received</option><option>Sent</option></select>`)}</div>
+          <div>${fld('Document Date',false,`<input type="date" id="up_date" value="${today}" oninput="updatePrev()" />`)}</div>
+          <div>${fld('Expiry Date',false,`<input type="date" id="up_exp" />`)}</div>
+          <div style="grid-column:1/-1;">${fld('Attach File',false,`<input type="file" id="up_file" style="font-size:13px;color:#374151;width:100%;padding:8px;border:1px solid #d1d5db;border-radius:5px;"/><div style="font-size:11px;color:#6b7280;margin-top:4px;">PDF, Word (.docx), images, TXT supported for preview and content search.</div>`)}</div>
+          <div style="grid-column:1/-1;">${fld('Notes',false,`<textarea id="up_notes" rows="2" placeholder="Internal notes..."></textarea>`)}</div>
+        </div>
+        <div style="background:#f0f4ff;border-radius:6px;padding:12px;margin-bottom:16px;">
+          <div style="font-size:10px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:4px;">Generated Name Preview</div>
+          <div id="up_prev" style="font-family:monospace;font-size:11px;color:#374151;word-break:break-all;">Fill in document name to preview...</div>
+        </div>
+        <div id="up_err" style="color:#dc2626;font-size:12px;margin-bottom:10px;display:none;"></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;">
+          <button class="btn-s" onclick="closeModal()">Cancel</button>
+          <button class="btn-p" style="background:${ac()};" id="up_btn" onclick="subUpload()">Save Document</button>
+        </div>
+      </div>
+    </div></div>`;
+  }
+
+  if(S.modal==='newVer'){
+    const doc=gd(S.mdata?.docId);if(!doc)return'';const today=todayISO();
+    return`${ov}<div class="modal-box" style="max-width:480px;">
+      <div class="modal-header"><span style="font-weight:600;font-size:16px;">New Version — ${doc.correctedName}</span><button onclick="closeModal()" style="background:none;border:none;cursor:pointer;font-size:20px;color:#6b7280;">×</button></div>
+      <div class="modal-body">
+        <div style="font-size:12px;color:#6b7280;margin-bottom:16px;">Current: v${doc.version} → New: v${doc.version+1}</div>
+        ${fld('Status',false,`<select id="nv_st">${S.devConfig.documentStatuses.map(s=>`<option value="${s}"${s===doc.status?' selected':''}>${s}</option>`).join('')}</select>`)}
+        ${fld('Date',false,`<input type="date" id="nv_date" value="${today}" />`)}
+        ${fld('Attach File',false,`<input type="file" id="nv_file" style="font-size:13px;color:#374151;width:100%;padding:8px;border:1px solid #d1d5db;border-radius:5px;"/>`)}
+        ${fld('Notes',false,`<textarea id="nv_notes" rows="3" placeholder="What changed in this version?"></textarea>`)}
+        <div style="display:flex;gap:10px;justify-content:flex-end;">
+          <button class="btn-s" onclick="closeModal()">Cancel</button>
+          <button class="btn-p" style="background:${ac()};" id="nv_btn" onclick="subNewVer(${doc.id})">Save v${doc.version+1}</button>
+        </div>
+      </div>
+    </div></div>`;
+  }
+  return'';
+}
+
+function renderPreview(){
+  if(!S.preview)return'';
+  const doc=gd(S.preview.docId);if(!doc)return'';
+  const ver=S.preview.ver;
+  const vEntry=doc.versions.find(v=>v.v===ver)||{};
+  const title=`${doc.correctedName} — v${ver}`;
+  return`<div class="preview-overlay" onclick="if(event.target===this)closePreview()">
+    <div class="preview-box">
+      <div class="preview-header">
+        <div>
+          <div style="font-weight:600;font-size:15px;color:#111827;">${title}</div>
+          <div style="font-size:11px;color:#6b7280;font-family:monospace;margin-top:2px;">${vEntry.generatedName||doc.generatedName}</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          ${doc.versions.length>1?`<select onchange="openPreview(${doc.id},parseInt(this.value))" style="font-size:12px;padding:4px 8px;border:1px solid #d1d5db;border-radius:4px;">
+            ${doc.versions.map(v=>`<option value="${v.v}"${v.v===ver?' selected':''}>v${v.v} — ${fmtD(v.date)}</option>`).join('')}
+          </select>`:''}
+          <button class="btn-s" style="padding:5px 12px;font-size:12px;" onclick="dlVersion(${doc.id},${ver})">⬇ Download</button>
+          <button onclick="closePreview()" style="background:none;border:none;cursor:pointer;font-size:22px;color:#6b7280;line-height:1;">×</button>
+        </div>
+      </div>
+      <div class="preview-content" id="prev-content">
+        <div style="padding:60px;text-align:center;color:#6b7280;">
+          <div style="font-size:32px;margin-bottom:12px;">⏳</div>
+          <div>Loading preview...</div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderConfirm(){
+  if(!S.confirm)return'';
+  return`<div style="position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:3000;display:flex;align-items:center;justify-content:center;padding:16px;">
+    <div style="background:#fff;border-radius:8px;max-width:400px;width:100%;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,0.25);">
+      <div style="font-weight:600;font-size:16px;margin-bottom:12px;">Confirm</div>
+      <p style="color:#374151;font-size:14px;margin-bottom:20px;">${S.confirm.msg}</p>
+      <div style="display:flex;gap:10px;justify-content:flex-end;">
+        <button class="btn-s" onclick="S.confirm=null;re();">Cancel</button>
+        <button class="btn-d" onclick="S.confirm.fn();S.confirm=null;re();">Confirm</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderToasts(){
+  if(!S.toasts.length)return'';
+  return`<div style="position:fixed;bottom:24px;right:24px;z-index:9999;display:flex;flex-direction:column;gap:8px;">
+    ${S.toasts.map(t=>`<div class="toast" style="background:${t.type==='error'?'#dc2626':t.type==='warn'?'#d97706':'#1a1a2e'};">${t.message}</div>`).join('')}
+  </div>`;
+}
+
+// ═══════════════════════════════════
+// MAIN RENDER
+// ═══════════════════════════════════
+function pgContent(){
+  switch(S.page){
+    case'dashboard':return pgDashboard();case'clients':return pgClients();case'client':return pgClient();
+    case'matters':return pgMatters();case'matter':return pgMatter();case'documents':return pgDocuments();
+    case'doc':return pgDoc();case'activity':return pgActivity();case'settings':return pgSettings();
+    case'developer':return pgDeveloper();default:return pgDashboard();
+  }
+}
+
+function re(){
+  document.body.style.background=bg();document.body.style.color=tc();
+  document.getElementById('root').innerHTML=`
+    <div style="display:flex;min-height:100vh;">
+      ${sidebar()}
+      <div style="flex:1;display:flex;flex-direction:column;min-width:0;">
+        ${topbar()}
+        <div style="flex:1;overflow:auto;">${pgContent()}</div>
+      </div>
+    </div>
+    ${renderModal()}
+    ${renderPreview()}
+    ${renderConfirm()}
+    ${renderToasts()}
+  `;
+  // trigger preview content render if preview is open
+  if(S.preview){setTimeout(()=>renderPreviewContent(S.preview.docId,S.preview.ver),50);}
+}
+
+// ═══════════════════════════════════
+// GLOBAL ACTIONS
+// ═══════════════════════════════════
+function nav(p){ss({page:p,modal:null,preview:null});}
+function openClient(id){ss({selClient:id,page:'client'});}
+function openMatter(id){const m=gm(id);ss({selClient:m?.clientId,selMatter:id,page:'matter'});}
+function openDoc(id){const d=gd(id);const m=d?gm(d.matterId):null;ss({selDoc:id,selClient:m?.clientId,selMatter:d?.matterId,page:'doc'});}
+function openModal(name,data){S.mdata=data||{};ss({modal:name,preview:null});}
+function closeModal(){ss({modal:null,mdata:{}});}
+function closePreview(){ss({preview:null});}
+function updSetting(k,v){S.settings={...S.settings,[k]:v};persist();re();}
+function updDC(k,v){S.devConfig={...S.devConfig,[k]:v};persist();re();}
+function updBrand(k,v){S.devConfig={...S.devConfig,branding:{...S.devConfig.branding,[k]:v}};persist();re();}
+function togMand(k){const mf=S.devConfig.mandatoryFields||[];updDC('mandatoryFields',mf.includes(k)?mf.filter(x=>x!==k):[...mf,k]);}
+function togRole(role,perm){const r={...S.devConfig.roles};r[role]={...r[role],[perm]:!r[role][perm]};updDC('roles',r);}
+function updRule(id,prop,val){updDC('autocorrectRules',(S.devConfig.autocorrectRules||[]).map(r=>r.id===id?{...r,[prop]:val}:r));}
+function rmRule(id){updDC('autocorrectRules',(S.devConfig.autocorrectRules||[]).filter(r=>r.id!==id));}
+function addRule(){const f=document.getElementById('rFrom')?.value;const t=document.getElementById('rTo')?.value;if(f&&t)updDC('autocorrectRules',[...(S.devConfig.autocorrectRules||[]),{id:Date.now(),from:f,to:t}]);}
+function addCat(key){const el=document.getElementById('nc_'+key);if(el&&el.value.trim()){updDC(key,[...(S.devConfig[key]||[]),el.value.trim()]);el.value='';}}
+function rmCat(key,i){updDC(key,(S.devConfig[key]||[]).filter((_,j)=>j!==i));}
+function cfm(msg,fn){S.confirm={msg,fn};re();}
+
+function expBkp(){
+  const data={clients:S.clients,matters:S.matters,documents:S.documents,activity:S.activity,settings:S.settings,devConfig:S.devConfig,counters:S.counters,exportedAt:new Date().toISOString()};
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='dms-backup.json';a.click();URL.revokeObjectURL(url);toast('Backup exported');
+}
+function impBkp(input){
+  const file=input.files[0];if(!file)return;
+  const r=new FileReader();r.onload=e=>{try{const data=JSON.parse(e.target.result);if(data.clients)S.clients=data.clients;if(data.matters)S.matters=data.matters;if(data.documents)S.documents=data.documents;if(data.activity)S.activity=data.activity;if(data.settings)S.settings=data.settings;if(data.devConfig)S.devConfig=data.devConfig;if(data.counters)S.counters=data.counters;persist();re();toast('Data restored');}catch{toast('Invalid backup file','error');}};r.readAsText(file);
+}
+
+function updSim(){
+  const cid=document.getElementById('simCl')?.value;
+  const msel=document.getElementById('simMa');
+  if(msel&&cid){const opts=S.matters.filter(m=>m.clientId===parseInt(cid)).map(m=>`<option value="${m.id}">${m.name}</option>`).join('');msel.innerHTML='<option value="">Select matter</option>'+opts;}
+  const client=cid?gc(parseInt(cid)):null;const mid=document.getElementById('simMa')?.value;const matter=mid?gm(parseInt(mid)):null;
+  const dn2=document.getElementById('simDoc')?.value||'Document Name';
+  const corr=autocorrect(dn2,S.devConfig.autocorrectRules||[]);
+  const un=client&&matter?uid(client.code,matter.code,S.devConfig.sequenceStart||847):'2401847';
+  const prev=genName(S.devConfig.prefix||'GLEDPartners',S.devConfig.separator||' - ',client?client.name:'ClientName',corr,1,new Date(),un);
+  const el=document.getElementById('simPrev');if(el)el.textContent=prev;
+}
+
+function updatePrev(){
+  const name=document.getElementById('up_name')?.value||'';
+  const dateV=document.getElementById('up_date')?.value;
+  const matter=gm(S.mdata?.mid);const client=matter?gc(matter.clientId):null;
+  if(!name||!client||!matter){const el=document.getElementById('up_prev');if(el)el.textContent='Fill in document name to preview...';return;}
+  const corr=autocorrect(name,S.devConfig.autocorrectRules||[]);
+  const seq=S.counters.nseq||S.devConfig.sequenceStart||847;
+  const un=uid(client.code,matter.code,seq);
+  const prev=genName(S.devConfig.prefix||'GLEDPartners',S.devConfig.separator||' - ',client.name,corr,1,dateV?new Date(dateV):new Date(),un);
+  const el=document.getElementById('up_prev');if(el)el.textContent=prev;
+}
+
+function subNewClient(){
+  const name=document.getElementById('nc_name')?.value||'';
+  const err=document.getElementById('nc_err');
+  if(!name.trim()){if(err){err.textContent='Client name is required';err.style.display='block';}return;}
+  if(err)err.style.display='none';
+  createClient(name,document.getElementById('nc_notes')?.value||'');closeModal();
+}
+function subNewMatter(){
+  const name=document.getElementById('nm_name')?.value||'';
+  const err=document.getElementById('nm_err');
+  if(!name.trim()){if(err){err.textContent='Matter name is required';err.style.display='block';}return;}
+  if(err)err.style.display='none';
+  createMatter(S.selClient,{name:name.trim(),pa:document.getElementById('nm_pa')?.value||'',status:document.getElementById('nm_st')?.value||'Active',desc:document.getElementById('nm_desc')?.value||'',cc:document.getElementById('nm_cc')?.value||'',ref:document.getElementById('nm_ref')?.value||''});
+  closeModal();
+}
+
+async function subUpload(){
+  const name=document.getElementById('up_name')?.value||'';
+  const type=document.getElementById('up_type')?.value||'';
+  const status=document.getElementById('up_status')?.value||'';
+  const conf=document.getElementById('up_conf')?.value||'';
+  const lang=document.getElementById('up_lang')?.value||'';
+  const mf=S.devConfig.mandatoryFields||[];const errs=[];
+  if(mf.includes('documentName')&&!name.trim())errs.push('Document Name');
+  if(mf.includes('documentType')&&!type)errs.push('Document Type');
+  if(mf.includes('status')&&!status)errs.push('Status');
+  if(mf.includes('confidentiality')&&!conf)errs.push('Confidentiality');
+  if(mf.includes('language')&&!lang)errs.push('Language');
+  const errEl=document.getElementById('up_err');
+  if(errs.length){if(errEl){errEl.textContent='Required: '+errs.join(', ');errEl.style.display='block';}return;}
+  if(errEl)errEl.style.display='none';
+  const btn=document.getElementById('up_btn');if(btn){btn.textContent='Saving...';btn.disabled=true;}
+  const dateV=document.getElementById('up_date')?.value;
+  const fileEl=document.getElementById('up_file');
+  const file=fileEl?.files?.[0]||null;
+  const result=await uploadDoc(S.mdata?.mid,{name:name.trim(),type,cp:document.getElementById('up_cp')?.value||'',lang,conf,status,rs:document.getElementById('up_rs')?.value||'',exp:document.getElementById('up_exp')?.value||'',notes:document.getElementById('up_notes')?.value||'',date:dateV?new Date(dateV):new Date()},file);
+  if(result!==false)closeModal();
+}
+
+async function subNewVer(docId){
+  const btn=document.getElementById('nv_btn');if(btn){btn.textContent='Saving...';btn.disabled=true;}
+  const status=document.getElementById('nv_st')?.value||'';
+  const dateV=document.getElementById('nv_date')?.value;
+  const notes=document.getElementById('nv_notes')?.value||'';
+  const fileEl=document.getElementById('nv_file');
+  const file=fileEl?.files?.[0]||null;
+  await uploadVer(docId,{status,date:dateV?new Date(dateV):new Date(),notes},file);closeModal();
+}
+
+// Init
+re();
+</script>
+
+<script>
+// ─── Service Worker Registration ───
+if('serviceWorker' in navigator){
+  window.addEventListener('load', ()=>{
+    navigator.serviceWorker.register('./sw.js')
+      .then(r=>console.log('SW registered'))
+      .catch(e=>console.log('SW failed',e));
+  });
+}
+
+// ─── PWA Install Banner ───
+let deferredPrompt=null;
+window.addEventListener('beforeinstallprompt',e=>{
+  e.preventDefault();deferredPrompt=e;
+  const banner=document.getElementById('install-banner');
+  if(banner)banner.style.display='flex';
+});
+window.addEventListener('appinstalled',()=>{
+  const banner=document.getElementById('install-banner');
+  if(banner)banner.style.display='none';
+  deferredPrompt=null;
+});
+function installPWA(){
+  if(!deferredPrompt)return;
+  deferredPrompt.prompt();
+  deferredPrompt.userChoice.then(()=>{deferredPrompt=null;});
+}
+function dismissBanner(){
+  const banner=document.getElementById('install-banner');
+  if(banner)banner.style.display='none';
+}
+
+// ─── IndexedDB File Storage ───
+const IDB_NAME='dms-files';const IDB_STORE='files';const IDB_VERSION=1;
+let idbReady=null;
+
+function openIDB(){
+  if(idbReady)return idbReady;
+  idbReady=new Promise((res,rej)=>{
+    const req=indexedDB.open(IDB_NAME,IDB_VERSION);
+    req.onupgradeneeded=e=>{
+      const db=e.target.result;
+      if(!db.objectStoreNames.contains(IDB_STORE))
+        db.createObjectStore(IDB_STORE);
+    };
+    req.onsuccess=e=>res(e.target.result);
+    req.onerror=e=>rej(e.target.error);
+  });
+  return idbReady;
+}
+
+// Override FileStore to use IndexedDB instead of localStorage
+window.FileStore={
+  key:(docId,ver)=>`file-${docId}-v${ver}`,
+  async save(docId,ver,name,type,dataUrl){
+    try{
+      const db=await openIDB();
+      const tx=db.transaction(IDB_STORE,'readwrite');
+      tx.objectStore(IDB_STORE).put({name,type,dataUrl},this.key(docId,ver));
+      return new Promise((res,rej)=>{tx.oncomplete=res;tx.onerror=e=>rej(e.target.error);});
+    }catch(e){console.error('IDB save failed',e);}
+  },
+  async get(docId,ver){
+    try{
+      const db=await openIDB();
+      return new Promise((res,rej)=>{
+        const tx=db.transaction(IDB_STORE,'readonly');
+        const req=tx.objectStore(IDB_STORE).get(this.key(docId,ver));
+        req.onsuccess=e=>res(e.target.result||null);
+        req.onerror=e=>rej(e.target.error);
+      });
+    }catch(e){return null;}
+  },
+  async del(docId,ver){
+    try{
+      const db=await openIDB();
+      const tx=db.transaction(IDB_STORE,'readwrite');
+      tx.objectStore(IDB_STORE).delete(this.key(docId,ver));
+    }catch(e){}
+  },
+  async delAll(docId,maxVer){
+    for(let v=1;v<=maxVer;v++)await this.del(docId,v);
+  }
+};
+
+// ─── Storage usage display ───
+async function getStorageInfo(){
+  if(navigator.storage&&navigator.storage.estimate){
+    const est=await navigator.storage.estimate();
+    const used=(est.usage/1024/1024).toFixed(1);
+    const quota=(est.quota/1024/1024/1024).toFixed(1);
+    return`${used} MB used of ${quota} GB available`;
+  }
+  return'Storage info unavailable';
+}
+window._getStorageInfo=getStorageInfo;
+</script>
+
+<!-- Install Banner -->
+<div id="install-banner" style="display:none;position:fixed;bottom:0;left:0;right:0;background:#1a1a2e;color:#fff;padding:14px 24px;z-index:10000;align-items:center;justify-content:space-between;gap:16px;box-shadow:0 -4px 20px rgba(0,0,0,0.3);">
+  <div style="display:flex;align-items:center;gap:12px;">
+    <div style="width:36px;height:36px;background:#fff;border-radius:8px;display:flex;align-items:center;justify-content:center;">
+      <svg width="24" height="24" viewBox="0 0 24 24"><rect width="24" height="24" rx="5.36" fill="#1a1a2e"/><line x1="8.76" y1="6.48" x2="8.76" y2="17.52" stroke="white" stroke-width="3.36" stroke-linecap="round"/><path d="M 8.76 6.48 A 5.52 5.52 0 0 1 8.76 17.52" fill="none" stroke="white" stroke-width="3.36" stroke-linecap="round"/></svg>
+    </div>
+    <div>
+      <div style="font-weight:700;font-size:14px;">Install DMS as desktop app</div>
+      <div style="font-size:12px;opacity:0.7;">Works offline · Saves to your disk · No browser needed</div>
+    </div>
+  </div>
+  <div style="display:flex;gap:10px;flex-shrink:0;">
+    <button onclick="dismissBanner()" style="background:rgba(255,255,255,0.15);border:none;color:#fff;padding:8px 16px;border-radius:5px;cursor:pointer;font-size:13px;font-family:inherit;">Not now</button>
+    <button onclick="installPWA()" style="background:#fff;border:none;color:#1a1a2e;padding:8px 20px;border-radius:5px;cursor:pointer;font-size:13px;font-weight:700;font-family:inherit;">Install</button>
+  </div>
+</div>
+
+</body>
+</html>
